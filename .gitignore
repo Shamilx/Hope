@@ -1,0 +1,32 @@
+# Build outputs
+build/
+bin/
+*.o
+*.obj
+*.exe
+*.out
+*.pdb
+*.ilk
+*.lib
+*.exp
+
+# Generated datasets, checkpoints & run logs
+data/*.txt
+data/*.bin
+data/raw_cache/
+checkpoints/
+*.bin
+*.ckpt
+*.log
+*.pdf
+
+# Python caches
+__pycache__/
+*.pyc
+.venv/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
