@@ -989,7 +989,11 @@ void hope_encode_hippo_key_u32(const HopeModel *m, HopeState *st,
 
 void hope_encode_hippo_key(const HopeModel *m, HopeState *st,
                            const uint16_t *toks, size_t n_toks, float *key64_out) {
-    uint32_t tmp_stack[256];
+    if (n_toks == 0 || !toks) {
+        hope_encode_hippo_key_u32(m, st, NULL, 0, key64_out);
+        return;
+    }
+    uint32_t tmp_stack[256] = {0};
     uint32_t *tmp = (n_toks <= 256) ? tmp_stack : (uint32_t *)malloc(n_toks * sizeof(uint32_t));
     if (!tmp) return;
     for (size_t i = 0; i < n_toks; i++) tmp[i] = (uint32_t)toks[i];

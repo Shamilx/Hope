@@ -9,7 +9,7 @@
 /*
  * PHASE 6A STRICT EXIT GATE VERIFICATION (HOPE v0.6.0 — ZERO SHORTCUTS)
  *
- * Enforces every requirement in PLAN.md strictly:
+ * Enforces every Phase 6A exit requirement strictly:
  *   6A-1a: Multi-step (T=5, conv_k=4) double-precision exact RTRL grad check (< 1e-4)
  *   6A-1b: Step t=4 (all 4 Conv1D taps c=0..3 non-zero) + Weight-Tied E^T + final_rms
  *          instantaneous spatial Jacobian check (< 1e-4) + HOPECOR6 FP32/Q8_0 roundtrip (0.0)

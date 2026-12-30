@@ -1,61 +1,53 @@
 # Hope
 
-Offline AI runtime for ordinary CPUs — constant memory over long conversations, with built-in live fact learning and zero external databases.
+Offline AI runtime for standard CPUs — fixed 1.0 GB memory at any session length, with built-in local memory and zero external databases.
 
 No GPU. No cloud API. No Python or vector database required at runtime.
 
-## The problem
+## Why Hope
 
-Most companies cannot send sensitive legal, medical, financial, or internal operational data to cloud AI APIs. Running open-weight models locally on employee laptops or edge hardware breaks down for two reasons:
+Running local AI on standard company laptops breaks down for two reasons:
 
-1. **Memory grows with every message.** Standard AI models (Transformers) cache every past token in memory. A 1 GB model expands to ~1.9 GB after a short conversation and several gigabytes across long documents or concurrent sessions, forcing expensive GPUs.
-2. **Deployed models cannot learn.** Teaching a local model new customer, policy, or user facts requires either stuffing prompts until context breaks, or shipping and maintaining a separate stack (embedding model, vector database, and orchestration layer).
+- **Unbounded memory growth.** Standard Transformer runtimes cache every previous token in memory. A 1 GB 4-bit model expands past 3 GB across a long document or multi-hour session, pushing 8–16 GB employee laptops into disk swap or requiring GPUs.
+- **No built-in fact updates.** Teaching a local model a new policy, contract clause, or client detail usually requires maintaining a separate embedding model, vector database, and retrieval stack.
 
-## What Hope does
+Hope is written from scratch in pure C11 with zero external ML dependencies. Conversation state stays fixed regardless of length, and new facts or revisions are stored locally inside the engine.
 
-Hope is a self-contained runtime written from scratch in C (~8,200 lines, zero external dependencies) designed to run private AI like an ordinary local program:
+## Benchmarks
 
-- **Flat memory at any conversation length:** Context memory stays fixed instead of growing with every token. A 1.7B model stays at ~25 MB of conversation state whether the session is 4,000 tokens or 1,000,000 tokens.
-- **Built-in live memory:** Users and applications can store and update facts at runtime directly inside the binary. Newer facts automatically override older ones without retraining, replay, or external vector databases.
-- **Convert existing models instead of training from scratch:** Pretraining world knowledge from random weights costs millions. Hope's private distillation pipeline converts existing open-weight Apache-2.0 models into Hope's flat-memory format, preserving their reasoning while eliminating unbounded memory growth.
+All CPU numbers below were measured on a single **2012 Intel Core i7-3770** (4 cores, 0% GPU). Full chronological logs, ablations, and current limits are in [RESULTS.md](RESULTS.md).
 
-## Target deployments
+### Memory scaling: `Hope-1.7B` vs `Qwen3-1.7B` (Ollama)
 
-- **Regulated and air-gapped enterprises:** Legal, healthcare, finance, defense, and internal corporate workstations where data must stay on-device and seats do not have discrete GPUs.
-- **Embedded and OEM software:** Desktop tools, industrial devices, and field hardware that need a single small binary with predictable RAM and offline memory.
+Same 1.7B model class, 4-bit quantized, measured on the same machine:
 
-## Proof so far
+| Session length | Hope-1.7B (CPU, 0% GPU) | Qwen3-1.7B (Ollama, CPU) | Qwen3-1.7B (Ollama, CPU+GPU) |
+| :--- | ---: | ---: | ---: |
+| 512 tokens | **1,015 MB** | 1,164 MB | — |
+| 2,048 tokens | **1,015 MB** (+0 MB) | 1,333 MB (+169 MB) | — |
+| 4,096 tokens | **1,015 MB** (+0 MB) | 1,559 MB (+395 MB) | 1,828 MB |
+| 8,192 tokens | **1,015 MB** (+0 MB) | 2,075 MB (+911 MB) | — |
+| 16,384 tokens | **1,015 MB** (+0 MB) | **2,987 MB** (2.9× RAM) | **3,249 MB** (3.2× RAM) |
 
-All CPU benchmarks below were measured on a 2012 Intel Core i7-3770 (4 cores, no GPU). Full logs and failed experiments are published in [RESULTS.md](RESULTS.md).
+### Long context and live updates (reproducible in this repo)
 
-**Head-to-head vs a matched Transformer on CPU** *(same C codebase, 1.46M vs 1.35M test models)*:
+Head-to-head inside the same pure-C11 codebase (`1.46M` Hope vs `1.35M` matched causal Transformer):
 
 | Benchmark | Hope | Transformer |
 | :--- | :--- | :--- |
-| Speed at 65,536-token context | **2,038 tok/s** | 9.4 tok/s (217x slower) |
-| Context memory at 65,536 tokens | **0.004 MB** | 320 MB (82,000x larger) |
-| Live 50-fact update (no retraining) | **100% retained, +2.38% drift** | 0% retained, model collapsed |
+| Speed at 65,536-token context | **2,038 tok/s** | 9.4 tok/s (217× slower) |
+| Context state at 65,536 tokens | **0.004 MB** | 320 MB (82,000× larger) |
+| Live 50-fact update & 10 revisions (no retraining) | **100% retained, +2.38% drift** | 0% retained (collapsed) |
 
-**First end-to-end trained prototype (`Hope-50M`, trained on free cloud GPUs in 7.3 hours):**
-- **49 MB total RAM**, **34.7 MB** model file, **0.024 s** cold start, **201 tok/s** on a 12-year-old CPU.
-- **+0.00 MB** memory growth across a 4,000-token stream.
-- **+0.024%** accuracy drift after injecting 50 new facts and revising 10 live.
-- Built-in memory searches **10,000 stored facts in <1 ms** (~3.4 MB RAM) with **88–96%** retrieval accuracy on unseen entities.
+### Additional runtime measurements
 
-## Current status and next milestone
+- **Hope-1.7B (commercial build):** 980 MB model file, 0.51 s cold load, 26–31 tok/s batched document prefill (3.5× over token-by-token), 10–13 tok/s generation on CPU (0% GPU).
+- **Built-in hybrid memory (commercial build):** 10,000 stored facts searched in < 0.4 ms (5.3 MB RAM), combining exact clause/ID lookup with semantic recall, chronological updates, and 0/20 false triggers on normal chat.
+- **Hope-50M (early prototype):** 34.7 MB file, 49 MB total RAM, 0.024 s load, 201 tok/s on CPU, +0.00 MB RAM growth over 4,000 tokens.
 
-- **What is done:** The C runtime, 4-bit/8-bit CPU acceleration, constant-memory hybrid architecture, built-in live memory, and all automated verification tests are complete and open in this repository.
-- **Active milestone (`Hope-1.7B`):** A 50M prototype proves the engine works, but is too small for commercial reasoning. We are currently distilling `Qwen3-1.7B` (Apache 2.0) into a ~1 GB constant-RAM Hope model to bring full reasoning, coding, and multilingual support to standard laptops without GPUs.
-- **Current limit:** CPU runtime only for now (no GPU backend yet).
+## Build and verify
 
-## Business model (Open-Core)
-
-- **Public runtime (`AGPL-3.0`):** This repository is open for developer adoption, research, and independent verification.
-- **Commercial:** Proprietary licenses for closed-source products and OEM hardware, plus custom distilled private models built with our private conversion pipeline.
-
-## For technical reviewers: build and verify
-
-Requires only `gcc` or MSVC with OpenMP (no downloads or Python required for core tests).
+Requires only `gcc` or MSVC with OpenMP. No downloads, Python, or GPU needed to compile and run the verification suite.
 
 Linux:
 ```bash
@@ -71,11 +63,20 @@ build.bat gate4
 build.bat gate6a
 ```
 
-Run an interactive session with a trained `.bin` checkpoint:
+Run an interactive session with a Hope `.bin` checkpoint:
 ```bash
 ./bin/hope --chat path/to/model.bin
 ```
 
-Detailed architecture notes, component map (`include/`, `src/`, `tests/`), and full chronological benchmark telemetry are in [RESULTS.md](RESULTS.md).
+## Status
+
+- **Working:** Pure C11 zero-dependency runtime, constant-RAM `Hope-1.7B` running offline on CPU at ~1.0 GB fixed memory, batched document prefill, and sub-millisecond local memory.
+- **In progress:** Converting a 4B Apache-2.0 base model for higher-accuracy document work, followed by packaged desktop deployment.
+- **Current scope:** CPU-only runtime today (optional GPU support planned later).
+
+## Licensing
+
+- **Open Core (`AGPL-3.0`):** This repository contains the `v0.9` C11 verification runtime, constant-memory hybrid core, sparse memory modules, SIMD quantization, and automated test suites.
+- **Commercial:** Proprietary licenses for closed-source products and OEM embedding, the commercial runtime (`v0.10+`), packaged offline deployments, and pre-converted models built with our private conversion pipeline.
 
 *Note: Independent project; unrelated to Google Research's 2025 Nested Learning (HOPE) paper.*

@@ -259,4 +259,25 @@ All Phase 6A exit gates passed on the first run (`0` warnings across all 5 MSVC 
   - BPE v4 (`magic = -3`) supports `V <= 262,144` (`Qwen2/Qwen3` regex pre-tokenizer, `<think>` / `<|im_start|>` / `<|im_end|>` special tokens) while keeping 100% backward compatibility with legacy `HOPECOR4/6/7` checkpoints.
   - `HippoEpisode` v3 (`uint32_t toks[64]`, `hflags | 8U`): `10,000`-episode exact SSE2 scan = `200/200 (100.0%)`, `max_cos_err = 0.0017`, `0.315 ms/query`, `3.44 MB` RAM -> **PASS**.
 - **`HOPECOR8` Verification (`tests/gate_v06a.c`):** 4-layer 3:1 hybrid (`3` GQA Delta + `1` `W=8` ring-buffer SWA over `T=20` wrap steps) FP32 & `Q4_0` save/load bit-exact roundtrip = **`0e+00 / 0e+00`** -> **PASS**.
-- **Active Milestone:** Cross-architecture MOHAWK distillation (`Qwen/Qwen3-1.7B` -> `Hope-1.7B` 3:1 Hybrid) queued on Kaggle `TPU v5e-8`.
+
+---
+
+## v0.10 — Enterprise Runtime Benchmarks (Private Commercial Build — Verified Summary)
+
+*Note: This repository publishes the `v0.9` open verification core (`AGPL-3.0`). The benchmarks below were measured on the proprietary conversion output (`Hope-1.7B`) and private `v0.10` commercial runtime on the same 2012 Intel Core i7-3770 (4 cores / 8 threads, no AVX2, `0%` GPU).*
+
+### 1. Memory Scaling: `Hope-1.7B` vs `Qwen3-1.7B` (Ollama, 4-bit quantized)
+
+| Session Length | **Hope-1.7B (`hope.exe`, CPU)** | **Qwen3-1.7B (Ollama, CPU)** | **Qwen3-1.7B (Ollama, CPU+GPU)** |
+|---|---:|---:|---:|
+| `512` tokens | **`1,015 MB`** (`0 MB` GPU) | `1,164 MB` | — |
+| `2,048` tokens | **`1,015 MB`** (`+0 MB`) | `1,333 MB` (`+169 MB`) | — |
+| `4,096` tokens | **`1,015 MB`** (`+0 MB`) | `1,559 MB` (`+395 MB`) | `1,828 MB` (`581 MB` VRAM) |
+| `8,192` tokens | **`1,015 MB`** (`+0 MB`) | `2,075 MB` (`+911 MB`) | — |
+| `16,384` tokens | **`1,015 MB`** (`+0 MB`) | **`2,987 MB`** (`2.94×` RAM) | **`3,249 MB`** (`3.20×` RAM) |
+
+### 2. Enterprise Runtime Throughput & Hybrid Local Memory (`Hope-1.7B`, `979.84 MB` on disk)
+- **Cold Load:** `0.514 s` | **Peak RSS:** `986.05 MB` (constant `O(1)` memory preserved).
+- **Batched Document Prefill (`512` tokens):** **`25.6–31.1 tok/s`** (`3.53×` speedup on idle CPU over token-by-token baseline, bit-exact parity `0.0e+00`).
+- **Token Generation (`200` tokens):** **`9.6–12.7 tok/s`** (`11.7–12.7 tok/s` idle CPU, bit-exact output checksum parity).
+- **Built-in Hybrid Memory (exact clause/ID + semantic recall):** `10,000` stored facts searched in **`0.36–0.40 ms/query`** at **`5.32 MB`** RAM, `200/200 (100.0%)` recall, `20/20` exact structured ID isolation, and **`0/20` false triggers** on normal conversation.
